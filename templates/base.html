@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PANETRA</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body class="v-{{ view }}">
+<aside class="side">
+  <a class="brand" href="/">{{ logo|safe }}<span>PANETRA</span></a>
+  <nav>{% for e, l, u in nav %}<a href="{{ u }}" class="{{ 'on' if ep == e }}">{{ l }}</a>{% endfor %}</nav>
+  <div class="prefs">
+    <small>Tampilan</small>
+    <a href="/set?view=standar" class="{{ 'on' if view=='standar' }}">Standar</a>
+    <a href="/set?view=kendali" class="{{ 'on' if view=='kendali' }}">Ruang kendali</a>
+    <a href="/set?view=aksi" class="{{ 'on' if view=='aksi' }}">Fokus aksi</a>
+    <small>Logo</small>
+    <span class="logos">{% for k in ['1','2','3'] %}<a href="/set?logo={{ k }}">{{ k }}</a>{% endfor %}</span>
+  </div>
+</aside>
+<main>{% block body %}{% endblock %}</main>
+<div id="toast"></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body></html>

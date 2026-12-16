@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<header class="top"><h1>Stok &amp; QC</h1></header>
+<section class="card"><div class="scroll"><table><thead><tr><th>Lot</th><th>Produk</th><th>Jumlah</th><th>Sisa umur{% if h %} (H+{{ h }}){% endif %}</th><th>Nilai</th><th>Status QC</th></tr></thead><tbody>
+{% for l in lots %}{% set d = l.hari - h %}<tr><td><b>{{ l.id }}</b></td><td>{{ SKU[l.sku].nama }}</td><td>{{ l.kg|int }} kg</td>
+<td class="t-{{ d|tier }}"><b>{{ d if d > 0 else 'Kedaluwarsa' }}{{ ' hari' if d > 0 }}</b></td><td>{{ (l.kg * SKU[l.sku].harga)|rp }}</td>
+<td><form method="post" action="/stok/qc" class="inline"><input type="hidden" name="id" value="{{ l.id }}">
+<select name="qc" onchange="this.form.submit()" class="qc-{{ l.qc }}">{% for q in QC %}<option {{ 'selected' if q == l.qc }}>{{ q }}</option>{% endfor %}</select></form></td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="card"><h2>Tambah lot</h2><form method="post" action="/stok/tambah" class="form">
+<select name="sku">{% for k, s in SKU.items() %}<option value="{{ k }}">{{ s.nama }}</option>{% endfor %}</select>
+<input name="kg" type="number" step="any" placeholder="Jumlah (kg)" required><input name="hari" type="number" placeholder="Sisa umur (hari)" required>
+<select name="qc">{% for q in QC %}<option>{{ q }}</option>{% endfor %}</select><button class="btn pri">Simpan lot</button></form></section>
+{% endblock %}
