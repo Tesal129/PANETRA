@@ -6,7 +6,7 @@
 <div class="bar"><i class="{{ 'full' if w.done >= w.target }}" style="width:{{ (w.done / w.target * 100)|round }}%"></i></div>
 <p class="muted">Kebutuhan bahan: {% for b in w.keb %}{{ b[0] }} {{ b[1]|round(1) }} {{ b[2] }}{{ ' · ' if not loop.last }}{% endfor %}</p>
 <form method="post" action="/produksi/update" class="form"><input type="hidden" name="id" value="{{ w.id }}"><input name="done" type="number" value="{{ w.done }}" min="0" max="{{ w.target }}"><button class="btn sm">Simpan hasil</button></form></section>{% endfor %}</div>
-<section class="card"><h2>Tambah Work Order</h2><form method="post" action="/produksi/tambah" class="form">
-<select name="sku">{% for k, s in SKU.items() %}<option value="{{ k }}">{{ s.nama }}</option>{% endfor %}</select>
-<input name="line" placeholder="Lini (mis. LINE-BEV-01)" required><input name="target" type="number" placeholder="Target unit" required><button class="btn pri">Simpan Work Order</button></form></section>
+<details class="card" id="tambah" {{ 'open' if pilih }}><summary>+ Tambah Work Order</summary><form method="post" action="/produksi/tambah" class="form">
+<select name="sku">{% for k, s in SKU.items() %}<option value="{{ k }}" {{ 'selected' if k == pilih }}>{{ s.nama }}</option>{% endfor %}</select>
+<input name="line" placeholder="Lini (mis. LINE-BEV-01)" required><input name="target" type="number" placeholder="Target unit" required><button class="btn pri">Simpan Work Order</button></form></details>
 {% endblock %}

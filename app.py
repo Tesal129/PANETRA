@@ -1,3 +1,7 @@
+"""PANETRA - Dashboard manufaktur F&B (Flask).
+Jalankan:  python app.py   lalu buka http://127.0.0.1:5000
+Semua data disimpan di memori (data contoh). Restart server = data kembali ke awal.
+"""
 import time
 from datetime import datetime
 from flask import Flask, render_template, request, redirect, session, jsonify
@@ -55,13 +59,28 @@ LOGOS = {
     "2": '<svg viewBox="0 0 48 48" width="34" height="34"><rect width="48" height="48" rx="12" fill="#0f3a44"/><rect x="12" y="11" width="15" height="6" rx="3" fill="#ff8077"/><rect x="12" y="21" width="20" height="6" rx="3" fill="#ffb347"/><rect x="12" y="31" width="25" height="6" rx="3" fill="#5fd0b4"/></svg>',
     "3": '<svg viewBox="0 0 48 48" width="34" height="34"><rect width="48" height="48" rx="12" fill="#0f6e78"/><path d="M13 24h8c5 0 5-9 11-9M21 24c5 0 5 9 11 9" fill="none" stroke="#fff" stroke-width="3"/><circle cx="13" cy="24" r="4.5" fill="#fff"/><circle cx="34" cy="15" r="4.5" fill="#ffd27a"/><circle cx="34" cy="33" r="4.5" fill="#8fe3c8"/></svg>',
 }
-NAV = [("dashboard", "Dashboard", "/"), ("stok", "Stok & QC", "/stok"), ("pesanan", "Pesanan", "/pesanan"),
-       ("sku", "SKU & BOM", "/sku"), ("produksi", "Produksi", "/produksi"), ("riwayat", "Riwayat", "/riwayat")]
+NAV = [("dashboard", "Dashboard", "/"), ("pesanan", "Pesanan", "/pesanan"), ("produksi", "Produksi", "/produksi"),
+       ("stok", "Stok & QC", "/stok"), ("riwayat", "Riwayat", "/riwayat"), ("sku", "SKU & BOM", "/sku")]
+
+
+HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+
+def info_samping():
+    """Tanggal, jam, shift, dan hal mendesak untuk bagian bawah menu."""
+    t = datetime.now()
+    rows, _ = plan(session.get("h", 0))
+    return {"tanggal": f"{HARI[t.weekday()]}, {t.day} {BULAN[t.month - 1]} {t.year}",
+            "jam": t.strftime("%H:%M"),
+            "shift": "pagi" if 6 <= t.hour < 14 else "siang" if 14 <= t.hour < 22 else "malam",
+            "kirim": sum(1 for r in rows if r["status"] == "open" and r["hari"] <= 2),
+            "qc": sum(1 for l in S["lots"] if l["qc"] != "Released")}
 
 
 @app.context_processor
 def ctx():
-    return dict(view=session.get("view", "standar"), logo=LOGOS[session.get("logo", "1")],
+    return dict(info=info_samping(), view="standar", logo=LOGOS["1"],  # tampilan dan logo tetap
                 h=session.get("h", 0), nav=NAV, ep=request.endpoint, SKU=SKU, QC=QC_STATUS)
 
 
@@ -124,8 +143,17 @@ def metrics(h, rows):
     m["protected"] = sum(r["nilai"] for r in risk)
     m["saved"] = sum(r["kg"] for r in risk)
     m["locked"] = [l for l in S["lots"] if l["qc"] != "Released"]
-    m["urgent"] = [r for r in rows if r["hari"] <= 2]
-    m["sched"] = [r for r in rows if r["hari"] > 2]
+    m["urgent"] = [r for r in rows if r["hari"] <= 2 and r["status"] == "open"]
+    m["sched"] = [r for r in rows if r["hari"] > 2 or r["status"] == "done"]
+    # pesanan yang tidak bisa dipenuhi penuh oleh stok yang ada
+    m["kurang"] = []
+    for o in S["orders"]:
+        if o["status"] != "open":
+            continue
+        ada = sum(r["kg"] for r in rows if r["oid"] == o["id"] and r["status"] == "open")
+        if o["kg"] > ada:
+            m["kurang"].append({**o, "kurang": o["kg"] - ada})
+    m["dekat"] = sum(1 for l in S["lots"] if l["kg"] > 0 and l["hari"] - h <= 2)
     return m
 
 
@@ -140,9 +168,6 @@ def dashboard():
 
 @app.route("/set")
 def set_pref():
-    for k in ("view", "logo"):
-        if request.args.get(k):
-            session[k] = request.args[k]
     if "h" in request.args:
         session["h"] = int(request.args["h"])
     return redirect(request.referrer or "/")
@@ -150,7 +175,8 @@ def set_pref():
 
 @app.route("/stok")
 def stok():
-    return render_template("stok.html", lots=S["lots"], h=session.get("h", 0))
+    lots = sorted(S["lots"], key=lambda l: l["hari"])  # paling dekat kedaluwarsa di atas
+    return render_template("stok.html", lots=lots, h=session.get("h", 0))
 
 
 @app.post("/stok/qc")
@@ -178,7 +204,8 @@ def pesanan():
 @app.post("/pesanan/tambah")
 def pesanan_tambah():
     f = request.form
-    n = f"O-{101 + len(S['orders'])}"
+    # nomor baru = nomor terbesar + 1, supaya tidak dobel setelah ada yang dihapus
+    n = f"O-{max([int(o['id'][2:]) for o in S['orders']], default=100) + 1}"
     S["orders"].append({"id": n, "cust": f["cust"], "sku": f["sku"], "kg": float(f["kg"]),
                         "harga": float(f["harga"]), "min": int(f["min"]), "status": "open"})
     catat("Tambah pesanan", f'{n} {f["cust"]} {f["kg"]} kg')
@@ -216,7 +243,7 @@ def produksi():
     for w in S["wo"]:
         keb = [(b[0], b[1] * w["target"], b[2]) for b in SKU[w["sku"]]["bom"]]
         rows.append({**w, "keb": keb})
-    return render_template("produksi.html", wos=rows, locked=[l for l in S["lots"] if l["qc"] != "Released"])
+    return render_template("produksi.html", pilih=request.args.get("sku"), wos=rows, locked=[l for l in S["lots"] if l["qc"] != "Released"])
 
 
 @app.post("/produksi/update")
