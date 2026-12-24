@@ -1694,6 +1694,7 @@
     let radarChartInstance = null;
     let editingOrderIndex = null;
     let lastSolveLatencyMs = 0;
+    let activeOptimizeSeq = 0;
 
     let simulationDayOffset = 0;
     let isDataFresh = true;
@@ -1963,6 +1964,7 @@
         return;
       }
 
+      const seq = ++activeOptimizeSeq;
       const btn = document.getElementById("btnRunOptimize");
       const hasLocks = Object.keys(lockedAllocations).length > 0;
       const endpoint = hasLocks ? "/api/re-optimize" : "/api/optimize";
@@ -1987,17 +1989,21 @@
           body: JSON.stringify(payload)
         });
         const data = await res.json();
+        if (seq !== activeOptimizeSeq) return;
         if (!res.ok) {
           throw new Error(data.detail || `HTTP ${res.status}`);
         }
         renderOptimizationResult(data, preserveApprovals);
         updateManualLocksUI();
       } catch (err) {
+        if (seq !== activeOptimizeSeq) return;
         console.error("Optimization failed:", err);
         showToast("Optimasi gagal: " + err.message, "error");
       } finally {
-        btn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Jalankan optimasi</span>`;
-        renderIcons();
+        if (seq === activeOptimizeSeq) {
+          btn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Jalankan optimasi</span>`;
+          renderIcons();
+        }
       }
     }
 
