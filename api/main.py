@@ -82,6 +82,15 @@ def _execute_optimization(
         sector_mode=req.sector_mode,
     )
 
+    if panetra_res.solver_status != "Optimal":
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Optimasi tidak menemukan solusi layak (status: {panetra_res.solver_status}). "
+                "Periksa apakah kuantitas manual melebihi stok batch, permintaan pelanggan, atau kapasitas armada."
+            ),
+        )
+
     if locked_tuple_dict:
         for a in panetra_res.allocations:
             if (a.batch_id, a.customer_id) in locked_tuple_dict:
@@ -157,6 +166,8 @@ def get_sample_data(mode: SectorMode = Query(default="agro_dc")):
 def optimize(req: OptimizeRequest):
     try:
         return _execute_optimization(req)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -164,12 +175,43 @@ def optimize(req: OptimizeRequest):
 @app.post("/api/re-optimize", response_model=OptimizationResult)
 def re_optimize(req: ReOptimizeRequest):
     try:
+        batch_map = {b.id: b for b in req.batches}
+        order_map = {c.id: c for c in req.orders}
         locked_tuple_dict: Dict[Tuple[str, str], int] = {}
+        batch_locked_totals: Dict[str, int] = {}
+        order_locked_totals: Dict[str, int] = {}
+
         for k, v in req.locked_allocations.items():
             parts = k.split("_", 1)
-            if len(parts) == 2:
-                locked_tuple_dict[(parts[0], parts[1])] = v
+            if len(parts) != 2:
+                continue
+            b_id, c_id = parts[0], parts[1]
+            if v < 0:
+                raise HTTPException(status_code=400, detail=f"Kuantitas untuk {b_id} -> {c_id} tidak boleh negatif.")
+            if b_id not in batch_map:
+                raise HTTPException(status_code=400, detail=f"Batch '{b_id}' tidak ditemukan pada daftar stok aktif.")
+            if c_id not in order_map:
+                raise HTTPException(status_code=400, detail=f"Pesanan '{c_id}' tidak ditemukan pada daftar pesanan aktif.")
+            locked_tuple_dict[(b_id, c_id)] = v
+            batch_locked_totals[b_id] = batch_locked_totals.get(b_id, 0) + v
+            order_locked_totals[c_id] = order_locked_totals.get(c_id, 0) + v
+
+        for b_id, tot in batch_locked_totals.items():
+            if tot > batch_map[b_id].stock:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Kuantitas manual untuk Batch {b_id} ({tot} kg) melebihi stok tersedia ({batch_map[b_id].stock} kg).",
+                )
+        for c_id, tot in order_locked_totals.items():
+            if tot > order_map[c_id].demand:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Kuantitas manual untuk pesanan {c_id} ({tot} kg) melebihi permintaan pelanggan ({order_map[c_id].demand} kg).",
+                )
+
         return _execute_optimization(req, locked_tuple_dict=locked_tuple_dict)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

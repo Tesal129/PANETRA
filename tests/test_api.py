@@ -63,6 +63,24 @@ def test_api_re_optimize():
     assert modified_items[0]["quantity"] == 200
     assert modified_items[0]["status"] == "Modified"
 
+    # Uji manual partial override di bawah anti_rejection_threshold tetap Optimal (tidak hilang semua baris)
+    payload_small = sample_res.json()
+    payload_small["locked_allocations"] = {"B03_C06": 50}
+    res_small = client.post("/api/re-optimize", json=payload_small)
+    assert res_small.status_code == 200
+    data_small = res_small.json()
+    assert data_small["solver_status"] == "Optimal"
+    assert len(data_small["allocations"]) > 0
+    mod_small = [a for a in data_small["allocations"] if a["batch_id"] == "B03" and a["customer_id"] == "C06"]
+    assert len(mod_small) == 1 and mod_small[0]["quantity"] == 50 and mod_small[0]["status"] == "Modified"
+
+    # Uji negatif: kuantitas melebihi stok batch ditolak HTTP 400 (tidak mengembalikan tabel kosong)
+    payload_over = sample_res.json()
+    payload_over["locked_allocations"] = {"B01_C01": 99999}
+    res_over = client.post("/api/re-optimize", json=payload_over)
+    assert res_over.status_code == 400
+    assert "melebihi stok" in res_over.json()["detail"].lower()
+
 
 def test_api_upload_manifest():
     csv_content = """batch_id,commodity,stock,grade,rsl,unit_cost,unit_weight_kg,unit_volume_m3,visual_condition,sector_mode,sku_code,lot_number,qc_status
