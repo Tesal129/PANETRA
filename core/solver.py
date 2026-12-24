@@ -197,6 +197,12 @@ class PanetraSolver:
                 f"Demand_Satisfaction_{c.id}",
             )
             min_accept = int(c.anti_rejection_threshold * c.demand)
+            locked_for_c = sum(
+                val for (b_id, c_id), val in locked.items()
+                if c_id == c.id and (b_id, c_id) in x and val > 0
+            )
+            if locked_for_c > 0:
+                min_accept = min(min_accept, locked_for_c)
             model += (pulp.lpSum(received_by_c) >= min_accept * y[c.id], f"Anti_Rejection_Min_{c.id}")
             model += (pulp.lpSum(received_by_c) <= c.demand * y[c.id], f"Anti_Rejection_Max_{c.id}")
 
